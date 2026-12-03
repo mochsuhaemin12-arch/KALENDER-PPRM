@@ -43,6 +43,10 @@ details.dd{position:relative}details.dd summary{padding:8px;border:1px solid var
 .login{max-width:380px;margin:6vh auto;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:26px;text-align:center}.login img{width:100px;height:auto}.login h2{font-size:17px;margin:10px 0 6px}.login form{grid-template-columns:1fr;text-align:left;margin-top:12px}
 @media(max-width:760px){.who{width:100%;margin-top:6px;padding:6px 0 0}}.rk{display:flex;gap:10px;align-items:center}.ins{margin:0;padding-left:18px}.ins li{margin:5px 0;line-height:1.5}
 @media print{body.pr main>*:not(.kop):not(#rekap){display:none!important}}
+ .box.gr{background:#e6f5d8;border:2px solid var(--g2)}
+.box.gr h3{color:var(--g);margin-top:0}
+.tag.g{background:var(--g2);color:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .box.gr{background:#1c3a1c}}
 </style></head><body>
 <nav id="nav"></nav><main id="main"></main><div id="toast"></div><div id="strukwrap"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -270,8 +274,12 @@ function koreksi(no){var t=S.tx.find(function(x){return x.no===no}),why=prompt('
  if(t.type==='jual'){t.void={reason:why,by:S.admin,ts:Date.now()};var c2=calc(t.off);if(c2.rest<-0.5&&c2.paid>0){}}
  if(t.type==='bayar')t.void={reason:why,by:S.admin,ts:Date.now()};
  wr(async function(){var u=await DB.from('transaksi').update({void:t.void}).eq('no',no);if(u.error){delete t.void;throw u.error}return add({type:'koreksi',no:null,off:t.off,wil:t.wil,note:'Membatalkan '+no+': '+why})})}
-V.lap=function(){var a=all();return '<h2>Laporan</h2><div class="row"><button onclick="window.print()">Cetak / simpan PDF</button><button onclick="csv()">Unduh Excel (CSV)</button></div><div class="grid">'+stat('Distribusi berbayar',a.recv)+stat('Distribusi gratis',a.gratis)+stat('Total terjual',a.sold)+stat('Nilai penjualan',rp(a.ob))+stat('Dibayar',rp(a.paid))+stat('Sisa kewajiban',rp(a.rest))+stat('Stok pusat',pusat().sisa)+stat('Stok di petugas',a.stock)+'</div><div class="box"><h3>Rekap per petugas</h3>'+table(['Petugas','Distribusi berbayar','Distribusi gratis','Masuk','Keluar','Dikembalikan','Distribusi akhir','Terjual','Stok','Kewajiban','Dibayar','Sisa','Status'],S.off.map(function(o){var c=calc(o.nama);return [esc(o.nama),c.dist0,c.gratis,c.tin,c.out,c.ret,c.recv,c.sold,c.stock,rp(c.ob),rp(c.paid),rp(c.rest),tag(c.status)]}))+'</div>'+repOff()+'<div class="box"><h3>Riwayat perpindahan stok</h3>'+list('alih')+'</div>'}
-var lapOff='';
+V.lap=function(){var a=all();return '<h2>Laporan</h2><div class="row"><button onclick="window.print()">Cetak / simpan PDF</button><button onclick="csv()">Unduh Excel (CSV)</button></div><div class="grid">'+stat('Distribusi berbayar',a.recv)+stat('Distribusi gratis',a.gratis)+stat('Total terjual',a.sold)+stat('Nilai penjualan',rp(a.ob))+stat('Dibayar',rp(a.paid))+stat('Sisa kewajiban',rp(a.rest))+stat('Stok pusat',pusat().sisa)+stat('Stok di petugas',a.stock)+'</div><div class="box"><h3>Rekap per petugas</h3>'+table(['Petugas','Distribusi berbayar','Distribusi gratis','Masuk','Keluar','Dikembalikan','Distribusi akhir','Terjual','Stok','Kewajiban','Dibayar','Sisa','Status'],S.off.map(function(o){var c=calc(o.nama);return [esc(o.nama),c.dist0,c.gratis,c.tin,c.out,c.ret,c.recv,c.sold,c.stock,rp(c.ob),rp(c.paid),rp(c.rest),tag(c.status)]}))+'</div>'+rekapGratis()+repOff()+'<div class="box"><h3>Riwayat perpindahan stok</h3>'+list('alih')+'</div>'}
+function rekapGratis(){
+ var R=S.off.map(function(o){var L=live().filter(function(t){return t.type==='dist'&&t.method==='gratis'&&t.off===o.nama});return {n:o.nama,w:(o.wil||[]).join(', '),q:sum(L,function(t){return t.qty}),k:L.length}}).filter(function(x){return x.q>0}),
+ tot=sum(R,function(x){return x.q});
+ return '<div class="box gr"><h3>Rekap distribusi gratis per petugas</h3>'+table(['Petugas','Wilayah','Transaksi','Jumlah gratis (eks.)','Kewajiban setoran','Status'],R.map(function(x){return [esc(x.n),esc(x.w||'-'),x.k,'<b>'+x.q+'</b>',rp(0),'<span class="tag g">GRATIS</span>']}).concat(R.length?[['<b>TOTAL</b>','','','<b>'+tot+'</b>','','']]:[]))+'<p class="note">Distribusi gratis tidak masuk stok jual petugas dan tidak menambah kewajiban setoran. Hanya petugas yang menerima distribusi gratis yang ditampilkan.</p></div>'}
+ var lapOff='';
 function repOff(){
  var h='<div class="box"><h3>Laporan per petugas</h3><div class="row"><select onchange="lapOff=this.value;draw()"><option value="">— Pilih petugas —</option>'+S.off.map(function(x){return '<option value="'+esc(x.nama)+'"'+(lapOff===x.nama?' selected':'')+'>'+esc(x.nama)+'</option>'}).join('')+'</select>'+(lapOff?'<button onclick="window.print()">Cetak / simpan PDF</button><button onclick="csv(lapOff)">Unduh Excel (CSV)</button>':'')+'</div>';
  var o=S.off.find(function(x){return x.nama===lapOff});
@@ -284,7 +292,7 @@ function repOff(){
  +'<div class="grid">'+stat('Distribusi awal',c.dist0)+stat('Distribusi gratis',c.gratis)+stat('Masuk pengalihan',c.tin)+stat('Keluar pengalihan',c.out)+stat('Dikembalikan ke stok',c.ret)+stat('Distribusi akhir',c.recv)+stat('Terjual',c.sold)+stat('Stok tersisa',c.stock)+stat('Nilai penjualan',rp(c.ob))+stat('Total dibayar',rp(c.paid))+stat('Sisa kewajiban',rp(c.rest))+stat('Persentase bayar',c.pct.toFixed(0)+'%')+stat('Status',tag(c.status))+'</div>'
  +'<h3>Riwayat distribusi berbayar</h3>'+table(['No','Waktu','Wilayah','Qty','Harga','Keterangan','Admin'],D.map(function(t){return [esc(t.no),dt(t.ts),esc(t.wil),t.qty,rp(t.price),esc(t.note||'')+vt(t),esc(t.admin)]}))
 +'<p class="note">Total distribusi berbayar: <b>'+c.dist0+'</b> eksemplar</p>'
-+'<h3>Riwayat distribusi gratis</h3>'+table(['No','Waktu','Wilayah','Qty','Penerima / keterangan','Admin'],DG.map(function(t){return [esc(t.no),dt(t.ts),esc(t.wil),t.qty,esc(t.note||'')+vt(t),esc(t.admin)]}))
++'<h3>Riwayat distribusi gratis</h3>'+table(['No','Waktu','Wilayah','Qty','Penerima / keterangan','Status','Admin'],DG.map(function(t){return [esc(t.no),dt(t.ts),esc(t.wil),t.qty,esc(t.note||'')+vt(t),'<span class="tag g">GRATIS</span>',esc(t.admin)]}))
 +'<p class="note">Total distribusi gratis: <b>'+c.gratis+'</b> eksemplar (tidak masuk stok jual dan tidak menambah kewajiban setoran)</p>'
  +'<h3>Riwayat penjualan</h3>'+table(['No','Waktu','Wilayah','Qty','Harga satuan','Total','Keterangan','Admin'],J.map(function(t){return [esc(t.no),dt(t.ts),esc(t.wil),t.qty,rp(t.price),rp(t.qty*t.price),esc(t.note||'')+vt(t),esc(t.admin)]}))
  +'<h3>Riwayat pembayaran</h3>'+table(['No bukti','Waktu','Nominal','Metode / keterangan','Total dibayar','Sisa saat itu','Admin',''],prow)
