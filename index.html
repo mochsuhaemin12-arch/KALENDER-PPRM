@@ -100,7 +100,9 @@ async function loadAll(){
  S.off=res[1].data.map(function(o){return {nama:o.nama,hp:o.hp||'',alamat:o.alamat||'',wil:o.wil||[],mulai:o.mulai||'',status:o.status||'Aktif',ket:o.ket||''}});
  S.wil=res[2].data.map(function(w){return w.nama});
  S.harga=(res[3].data&&+res[3].data.harga)||50000;
- var kq=await DB.from('pengeluaran').select('*').order('ts',{ascending:true});S.kasOk=!kq.error;S.keluar=kq.error?[]:kq.data.map(function(r){return {id:r.id,ts:+r.ts,amt:+r.amt,kategori:r.kategori||'',note:r.note||'',admin:r.admin||'',void:r.void||undefined}});
+var hq=await DB.from('hutang').select('*').order('ts',{ascending:true}),hb=await DB.from('hutang_bayar').select('*').order('ts',{ascending:true});S.hutOk=!hq.error&&!hb.error;
+S.hutang=hq.error?[]:hq.data.map(function(r){return {id:r.id,ts:+r.ts,kreditur:r.kreditur||'',amt:+r.amt,jenis:r.jenis||'tempo',tempo:r.tempo||'',note:r.note||'',admin:r.admin||'',void:r.void||undefined}});
+S.hbayar=hb.error?[]:hb.data.map(function(r){return {id:r.id,hutang_id:r.hutang_id,ts:+r.ts,amt:+r.amt,note:r.note||'',admin:r.admin||'',void:r.void||undefined}});
  PROF=res[4].data||[];S.admin=ME.nama||ME.email||'Admin'}
 async function sync(){if(ME)await loadAll()}
 function fail(x){console.error(x);toast('Gagal: '+((x&&x.message)||x));if(ME)sync().then(function(){draw()},function(){})}
@@ -138,7 +140,7 @@ function savePeng(e){e.preventDefault();var a=e.target.a.value.trim()||S.admin,h
 function drawGate(){var ok=!!(SUPA_URL&&SUPA_KEY&&window.supabase&&DB);
  $('#main').innerHTML='<div class="login"><img src="'+LOGO+'" alt="Logo PPRM"><h2>SISTEM DISTRIBUSI KALENDER PPRM</h2>'+(ok?'<p class="note">Admin masuk dengan email. Petugas masuk dengan nama lengkap dan kata sandi dari admin.</p><form onsubmit="return doLogin(event)"><label>Email (admin) atau Nama (petugas)<input type="text" name="email" required autocomplete="username" autocapitalize="none"></label><label>Kata sandi<input type="password" name="pw" required autocomplete="current-password"></label><button>Masuk</button></form>':'<p class="note">Aplikasi belum dihubungkan ke database. Isi <b>SUPA_URL</b> dan <b>SUPA_KEY</b> di bagian awal berkas ini (lihat PETUNJUK-SETUP.md).</p>')+'</div>'}
 function doLogin(e){e.preventDefault();var f=new FormData(e.target);DB.auth.signInWithPassword({email:loginId(f.get('email')),password:f.get('pw')}).then(function(r){if(r.error){toast('Gagal masuk: email atau kata sandi salah');return}return enter(r.data.user)}).catch(function(x){console.error(x);toast('Gagal: '+((x&&x.message)||x))});return false}
-async function enter(u){var p=await DB.from('profiles').select('*').eq('id',u.id).maybeSingle();if(p.error)throw p.error;ME=p.data||{id:u.id,email:u.email,role:'petugas'};await loadAll();role=ME.role==='admin'?'admin':ME.role==='bendahara'?'bendahara':(ME.petugas_nama||'');view='dash';sel=null;draw()}
+async function enter(u){var p=await DB.from('profiles').select('*').eq('id',u.id).maybeSingle();if(p.error)throw p.error;ME=p.data||{id:u.id,email:u.email,role:'petugas'};await loadAll();role=ME.role==='admin'?'admin':ME.role==='bendahara'?'bendahara':(ME.petugas_nama||'');view=role==='bendahara'?'kas':'dash';sel=null;draw()
 async function logout(){try{await DB.auth.signOut()}catch(x){}ME=null;PROF=[];S={keluar:[],off:[],wil:[],tx:[],seq:{},admin:'Admin',harga:50000};role='admin';view='dash';sel=null;ed=null;draw()}
 function refresh(){sync().then(function(){draw();toast('Data dimuat ulang')},fail)}
 function pwd(){$('#strukwrap').innerHTML='<div class="struk" style="max-width:360px"><h2>Ganti kata sandi</h2><form onsubmit="return savePwd(event)" style="grid-template-columns:1fr;margin-top:12px"><label>Kata sandi baru (min. 6)<input type="password" name="p1" minlength="6" required autocomplete="new-password"></label><label>Ulangi kata sandi<input type="password" name="p2" minlength="6" required autocomplete="new-password"></label><div class="row"><button>Simpan</button><button type="button" class="s" onclick="tutupBukti()">Batal</button></div></form></div>';$('#strukwrap').className='on'}
@@ -151,11 +153,12 @@ async function boot(){
  catch(x){console.error(x);draw();toast('Gagal terhubung: '+((x&&x.message)||x))}}
 var TYPE={dist:'Distribusi',jual:'Penjualan',bayar:'Pembayaran',alih:'Pengalihan',stok:'Tambah Stok',retur:'Pengembalian Stok',koreksi:'Koreksi'};
 var role='admin',view='dash',sel=null,ed=null,flt={q:'',type:'',wil:'',from:'',to:'',sort:'desc'};
-var MENU=[['dash','Dashboard'],['off','Data Petugas'],['wil','Wilayah Distribusi'],['dist','Distribusi Kalender'],['jual','Penjualan Kalender'],['stok','Stok Kalender'],['bayar','Pembayaran'],['kas','Pengeluaran'],['alih','Pengalihan Stok'],['riw','Riwayat Transaksi'],['riset','Riset Data'],['lap','Laporan'],['set','Pengaturan']];
+var MENU=[['dash','Dashboard'],['off','Data Petugas'],['wil','Wilayah Distribusi'],['dist','Distribusi Kalender'],['jual','Penjualan Kalender'],['stok','Stok Kalender'],['bayar','Pembayaran'],['kas','Pengeluaran'],['hutang','Hutang'],['alih','Pengalihan Stok'],['riw','Riwayat Transaksi'],['riset','Riset Data'],['lap','Laporan'],['set','Pengaturan']];
 function nav(){
  var h='<div class="brand"><img src="'+LOGO+'" alt="Logo PPRM"><h1>SISTEM DISTRIBUSI KALENDER PPRM</h1></div>';
  if(ME){
   if(role==='admin')MENU.forEach(function(m){h+='<a class="'+(view===m[0]?'on':'')+'" onclick="go(\''+m[0]+'\')">'+m[1]+'</a>'});
+  if(role==='bendahara')[['kas','Pengeluaran'],['hutang','Hutang']].forEach(function(m){h+='<a class="'+(view===m[0]?'on':'')+'" onclick="go(\''+m[0]+'\')">'+m[1]+'</a>'});
   h+='<div class="who"><b>'+esc(ME.nama||ME.email||'')+'</b><small>'+(ME.role==='admin'?'Admin':ME.role==='bendahara'?'Bendahara':'Petugas')+'</small><div class="row"><button class="s" onclick="refresh()">Muat ulang</button><button class="s" onclick="pwd()">Ganti sandi</button><button class="s" onclick="logout()">Keluar</button></div></div>'}
  $('#nav').innerHTML=h}
 function go(v){view=v;sel=null;ed=null;draw()}
@@ -170,7 +173,7 @@ function pusat(){var L=live(),q=function(t){return t.qty},m=sum(L.filter(functio
 function all(){var a={gratis:0,ret:0,recv:0,tin:0,sold:0,out:0,stock:0,ob:0,paid:0,rest:0,lunas:0,belum:0};S.off.forEach(function(o){var c=calc(o.nama);['gratis','ret','recv','tin','sold','out','stock','ob','paid','rest'].forEach(function(k){a[k]+=c[k]});if(c.status==='LUNAS')a.lunas++;else a.belum++});return a}
 var V={};
 V.dash=function(){var a=all(),L=live();
- return '<h2>Dashboard</h2><div class="grid">'+stat('Stok pusat tersedia',pusat().sisa)+stat('Total stok masuk',pusat().masuk)+stat('Kalender didistribusikan',a.recv)+stat('Terjual',a.sold)+stat('Belum terjual (stok)',a.stock)+stat('Dialihkan',sum(L.filter(function(t){return t.type==='alih'}),function(t){return t.qty}))+stat('Nilai penjualan',rp(a.ob))+stat('Kewajiban setoran',rp(a.ob))+stat('Pembayaran diterima',rp(a.paid))+stat('Sisa kewajiban',rp(a.rest))+stat('Distribusi gratis',a.gratis)+stat('Total pengeluaran',rp(kas().keluar))+stat('Saldo kas',rp(kas().saldo))+stat('Petugas',S.off.length)+stat('Lunas',a.lunas)+stat('Belum lunas',a.belum)+stat('Transaksi bayar',L.filter(function(t){return t.type==='bayar'}).length)+stat('Transaksi alih',L.filter(function(t){return t.type==='alih'}).length)+'</div>'
+ return '<h2>Dashboard</h2><div class="grid">'+stat('Stok pusat tersedia',pusat().sisa)+stat('Total stok masuk',pusat().masuk)+stat('Kalender didistribusikan',a.recv)+stat('Terjual',a.sold)+stat('Belum terjual (stok)',a.stock)+stat('Dialihkan',sum(L.filter(function(t){return t.type==='alih'}),function(t){return t.qty}))+stat('Nilai penjualan',rp(a.ob))+stat('Kewajiban setoran',rp(a.ob))+stat('Pembayaran diterima',rp(a.paid))+stat('Sisa kewajiban',rp(a.rest))+stat('Distribusi gratis',a.gratis)+stat('Total pengeluaran',rp(kas().keluar))+stat('Saldo kas',rp(kas().saldo))+stat('Sisa hutang',rp(hutTot().sisa))+stat('Petugas',S.off.length)+stat('Lunas',a.lunas)+stat('Belum lunas',a.belum)+stat('Transaksi bayar',L.filter(function(t){return t.type==='bayar'}).length)+stat('Transaksi alih',L.filter(function(t){return t.type==='alih'}).length)+'</div>'
  +'<div class="box"><h3>Distribusi per bulan (eksemplar)</h3>'+bars(monthly(L.filter(function(t){return t.type==='dist'&&t.method!=='gratis'}),function(t){return t.qty}),String)+'<h3>Penjualan per bulan</h3>'+bars(monthly(L.filter(function(t){return t.type==='jual'}),function(t){return t.qty*t.price}),rp)+'<h3>Pembayaran per bulan</h3>'+bars(monthly(L.filter(function(t){return t.type==='bayar'}),function(t){return t.amt}),rp)+'<h3>Kewajiban vs pembayaran</h3><div class="bar"><i style="width:'+(a.ob?Math.min(100,a.paid/a.ob*100):0)+'%"></i></div><p class="note">'+rp(a.paid)+' dari '+rp(a.ob)+'</p></div>'}
 V.off=function(){
  if(sel)return detail(sel,true);
@@ -306,7 +309,7 @@ V.set=function(){return '<h2>Pengaturan</h2><div class="box"><form onsubmit="ret
 async function resetAll(e){e.preventDefault();if(role!=='admin')return toast('Hanya admin yang dapat mereset data'),false;var k=String(new FormData(e.target).get('kode')).trim();
  try{var c=await DB.rpc('cek_reset',{kode:k});if(c.error)throw c.error;if(!c.data){e.target.reset();return toast('Kode salah. Data tidak dihapus'),false}
   if(!confirm('Yakin menghapus SELURUH data? Backup akan diunduh otomatis dan tindakan ini tidak dapat dibatalkan.'))return false;
-  bk();var r=await DB.rpc('reset_all',{kode:k});if(r.error)throw r.error;await DB.from('pengeluaran').delete().gt('id',0);await sync();view='dash';toast('Seluruh data telah direset');draw()}catch(x){fail(x)}return false}
+  bk();var r=await DB.rpc('reset_all',{kode:k});if(r.error)throw r.error;await DB.from('pengeluaran').delete().gt('id',0);await DB.from('hutang_bayar').delete().gt('id',0);await DB.from('hutang').delete().gt('id',0);await sync();view='dash';toast('Seluruh data telah direset');draw()}catch(x){fail(x)}return false}
 
 // ===== Riset Data: analisis kinerja distribusi, penjualan, dan penagihan =====
 var risetSort='sold';
@@ -346,7 +349,11 @@ function csvRiset(){var rows=[['Petugas','Wilayah','Distribusi akhir','Terjual',
 function jenis(t){return t.type==='dist'&&t.method==='gratis'?'Distribusi Gratis':TYPE[t.type]}
 var KAT=['Cetak kalender','Transportasi / pengiriman','Konsumsi','Honor / upah','Operasional','Lainnya'];
 function kno(k){return 'KLR-'+String(k.id).padStart(5,'0')}
-function kas(){var m=sum(live().filter(function(t){return t.type==='bayar'}),function(t){return t.amt}),o=sum((S.keluar||[]).filter(function(k){return !k.void}),function(k){return k.amt});return {masuk:m,keluar:o,saldo:m-o}}
+function kas(){var m=sum(live().filter(function(t){return t.type==='bayar'}),function(t){return t.amt}),
+ p=sum((S.hutang||[]).filter(function(h){return !h.void&&h.jenis==='tunai'}),function(h){return h.amt}),
+ o=sum((S.keluar||[]).filter(function(k){return !k.void}),function(k){return k.amt}),
+ c=sum((S.hbayar||[]).filter(function(x){return !x.void}),function(x){return x.amt});
+ return {masuk:m,pinjam:p,keluar:o,cicil:c,saldo:m+p-o-c}}
 var rk={from:'',to:''};
 window.addEventListener('afterprint',function(){document.body.classList.remove('pr')});
 function rekap(){var L=(S.keluar||[]).filter(function(k){return !k.void&&(!rk.from||k.ts>=new Date(rk.from).getTime())&&(!rk.to||k.ts<new Date(rk.to).getTime()+864e5)}),m={};
@@ -365,7 +372,7 @@ function pdfRekap(){document.body.classList.add('pr');window.print()}
  var warn=S.kasOk===false?'<div class="box" style="border:2px solid var(--red)"><p><b>Tabel pengeluaran belum ada di database.</b> Jalankan berkas bendahara-setup.sql di Supabase (SQL Editor), lalu klik Muat ulang.</p></div>':'';
  var form=bd?'<div class="box"><h3>Catat pengeluaran</h3><form onsubmit="return addKeluar(event)"><label>Kategori<select name="kat">'+opts(KAT)+'</select></label><label>Nominal (Rp)<input type="number" name="amt" min="1" required></label><label>Keterangan<input name="note" required></label><button>Catat pengeluaran</button></form><p class="note">Waktu dan nama pencatat tercatat otomatis. Pengeluaran tidak boleh melebihi saldo kas (total pembayaran diterima dikurangi pengeluaran sebelumnya). Jika salah catat, minta admin membatalkannya.</p></div>':'';
  var rows=(S.keluar||[]).slice().sort(function(a,b){return b.ts-a.ts}).map(function(x){return [kno(x),dt(x.ts),esc(x.kategori),rp(x.amt),esc(x.note)+(x.void?' <span class="tag r">DIBATALKAN: '+esc(x.void.reason)+'</span>':''),esc(x.admin),(role==='admin'&&!x.void)?'<button class="s" onclick="batalKeluar('+x.id+')">Batalkan</button>':'']});
- return '<h2>Pengeluaran</h2>'+warn+'<div class="row"><button onclick="window.print()">Cetak / simpan PDF</button></div><div class="grid">'+stat('Total penghasilan (pembayaran diterima)',rp(k.masuk))+stat('Total pengeluaran',rp(k.keluar))+stat('Saldo kas',rp(k.saldo))+'</div>'+form+rekapBox()+'<div class="box"><h3>Riwayat pengeluaran</h3>'+table(['No','Waktu','Kategori','Nominal','Keterangan','Pencatat',''],rows)+'</div>'};
+ return '<h2>Pengeluaran</h2>'+warn+'<div class="row"><button onclick="window.print()">Cetak / simpan PDF</button></div><div class="grid">'+stat('Total penghasilan (pembayaran diterima)',rp(k.masuk))+stat('Total pengeluaran',rp(k.keluar))+stat('Pinjaman tunai masuk',rp(k.pinjam))+stat('Cicilan hutang dibayar',rp(k.cicil))+stat('Saldo kas',rp(k.saldo))+'</div>'+form+rekapBox()+'<div class="box"><h3>Riwayat pengeluaran</h3>'+table(['No','Waktu','Kategori','Nominal','Keterangan','Pencatat',''],rows)+'</div>'};
 async function addKeluar(e){e.preventDefault();if(role!=='bendahara'||busy)return false;busy=true;setTimeout(function(){busy=false},2500);
  var f=new FormData(e.target),a=Math.round(+f.get('amt')),note=(f.get('note')||'').trim();
  try{await sync()}catch(x){return fail(x),false}
@@ -388,6 +395,44 @@ function imp(f){if(!f||role!=='admin')return;var r=new FileReader();r.onload=fun
  var have={};S.tx.forEach(function(x){have[x.no]=1});var rows=d.tx.filter(function(t){return t.no&&!have[t.no]}).sort(function(a,b){return a.ts-b.ts}).map(toRow);
  for(var i=0;i<rows.length;i+=200){var x=await DB.from('transaksi').insert(rows.slice(i,i+200));if(x.error)throw x.error}
  await sync();toast('Impor selesai: '+rows.length+' transaksi baru')})};r.readAsText(f)}
-function draw(keep){nav();if(!ME)return drawGate();var el=document.activeElement,pos=el&&el.selectionStart;$('#main').innerHTML='<div class="kop"><img src="'+LOGO+'" alt=""><div><b>SISTEM DISTRIBUSI KALENDER PPRM</b>Pon-Pes dan Madrasah Roudlotul Mutaallimin \u00b7 Raci-Bangil<br>Dicetak: '+dt(Date.now())+'</div></div>'+(role==='admin'?V[view]():role==='bendahara'?V.kas():(S.off.find(function(x){return x.nama===role})?detail(role,false):'<div class="box"><h3>Akun belum ditautkan</h3><p>Akun ini belum dihubungkan ke data petugas. Silakan hubungi admin.</p></div>'));[].forEach.call(document.querySelectorAll('#main select[name="off"],#main select[name="to"]'),syncWil);if(keep){var i=$('#main input[placeholder^="Cari"]');if(i){i.focus();i.setSelectionRange(pos,pos)}}}
+function draw(keep){nav();if(!ME)return drawGate();var el=document.activeElement,pos=el&&el.selectionStart;$('#main').innerHTML='<div class="kop"><img src="'+LOGO+'" alt=""><div><b>SISTEM DISTRIBUSI KALENDER PPRM</b>Pon-Pes dan Madrasah Roudlotul Mutaallimin \u00b7 Raci-Bangil<br>Dicetak: '+dt(Date.now())+'</div></div>'+(role==='admin'?V[view]():role==='bendahara'?(view==='hutang'?V.hutang():V.kas()):(S.off.find(function(x){return x.nama===role})?detail(role,false):'<div class="box"><h3>Akun belum ditautkan</h3><p>Akun ini belum dihubungkan ke data petugas. Silakan hubungi admin.</p></div>'));[].forEach.call(document.querySelectorAll('#main select[name="off"],#main select[name="to"]'),syncWil);if(keep){var i=$('#main input[placeholder^="Cari"]');if(i){i.focus();i.setSelectionRange(pos,pos)}}}
 boot();
+                        // ===== Hutang =====
+function hno(id){return 'HTG-'+String(id).padStart(5,'0')}
+function hs(h){var p=sum((S.hbayar||[]).filter(function(x){return x.hutang_id===h.id&&!x.void}),function(x){return x.amt}),s=h.amt-p,tg=new Date().toISOString().slice(0,10);
+ return {paid:p,sisa:s,st:h.void?'DIBATALKAN':s<=0?'LUNAS':(h.tempo&&h.tempo<tg?'JATUH TEMPO':'BELUM LUNAS')}}
+function htag(s){return '<span class="tag '+(s==='LUNAS'?'':s==='BELUM LUNAS'?'y':'r')+'">'+s+'</span>'}
+function hutTot(){var t=0,p=0,ak=0,jt=0;(S.hutang||[]).filter(function(h){return !h.void}).forEach(function(h){var s=hs(h);t+=h.amt;p+=s.paid;if(s.sisa>0){ak++;if(s.st==='JATUH TEMPO')jt++}});return {total:t,paid:p,sisa:t-p,aktif:ak,jt:jt}}
+V.hutang=function(){var bd=role==='bendahara',T=hutTot(),k=kas();
+ var warn=S.hutOk===false?'<div class="box" style="border:2px solid var(--red)"><p><b>Tabel hutang belum ada di database.</b> Jalankan berkas hutang-setup.sql di Supabase (SQL Editor), lalu klik Muat ulang.</p></div>':'';
+ var form=bd?'<div class="box"><h3>Catat hutang baru</h3><form onsubmit="return addHutang(event)"><label>Kreditur (kepada siapa)<input name="kr" required></label><label>Nominal (Rp)<input type="number" name="amt" min="1" required></label><label>Jenis<select name="jenis"><option value="tempo">Belanja / tagihan tempo (tidak masuk kas)</option><option value="tunai">Pinjaman tunai (masuk kas)</option></select></label><label>Jatuh tempo (opsional)<input type="date" name="tempo"></label><label>Keterangan<input name="note" required></label><button>Catat hutang</button></form><p class="note">Pinjaman tunai menambah saldo kas. Cicilan hutang mengurangi saldo kas dan tidak boleh melebihi sisa hutang maupun saldo kas. Jika salah catat, minta admin membatalkannya.</p></div>':'';
+ var H=(S.hutang||[]).slice().sort(function(a,b){return b.ts-a.ts}).map(function(h){var s=hs(h);
+  return [hno(h.id),dt(h.ts),esc(h.kreditur),h.jenis==='tunai'?'Pinjaman tunai':'Tempo',rp(h.amt),rp(s.paid),rp(s.sisa),esc(h.tempo||'-'),htag(s.st),esc(h.note)+(h.void?' <span class="tag r">DIBATALKAN: '+esc(h.void.reason)+'</span>':''),esc(h.admin),
+  (bd&&!h.void&&s.sisa>0?'<button class="s" onclick="bayarHutang('+h.id+')">Bayar</button> ':'')+(role==='admin'&&!h.void?'<button class="s" onclick="batalHutang('+h.id+')">Batalkan</button>':'')]});
+ var B=(S.hbayar||[]).slice().sort(function(a,b){return b.ts-a.ts}).map(function(x){var h=(S.hutang||[]).find(function(y){return y.id===x.hutang_id})||{};
+  return ['BYH-'+String(x.id).padStart(5,'0'),dt(x.ts),esc(h.kreditur||'-'),hno(x.hutang_id),rp(x.amt),esc(x.note||'')+(x.void?' <span class="tag r">DIBATALKAN: '+esc(x.void.reason)+'</span>':''),esc(x.admin),(role==='admin'&&!x.void)?'<button class="s" onclick="batalBayarHutang('+x.id+')">Batalkan</button>':'']});
+ return '<h2>Hutang</h2>'+warn+'<div class="row"><button onclick="window.print()">Cetak / simpan PDF</button></div><div class="grid">'+stat('Total hutang',rp(T.total))+stat('Sudah dibayar',rp(T.paid))+stat('Sisa hutang',rp(T.sisa))+stat('Hutang belum lunas',T.aktif)+stat('Jatuh tempo',T.jt)+stat('Saldo kas',rp(k.saldo))+'</div>'+form
+ +'<div class="box"><h3>Daftar hutang</h3>'+table(['No','Tanggal','Kreditur','Jenis','Nominal','Dibayar','Sisa','Jatuh tempo','Status','Keterangan','Pencatat',''],H)+'</div>'
+ +'<div class="box"><h3>Riwayat pembayaran hutang</h3>'+table(['No','Waktu','Kreditur','Hutang','Nominal','Keterangan','Pencatat',''],B)+'</div>'};
+async function addHutang(e){e.preventDefault();if(role!=='bendahara'||busy)return false;busy=true;setTimeout(function(){busy=false},2500);
+ var f=new FormData(e.target),a=Math.round(+f.get('amt')),kr=(f.get('kr')||'').trim(),note=(f.get('note')||'').trim();
+ if(!kr)return toast('Kreditur wajib diisi'),false;if(!(a>0))return toast('Nominal tidak valid'),false;if(!note)return toast('Keterangan wajib diisi'),false;
+ wr(async function(){var r=await DB.from('hutang').insert({ts:Date.now(),kreditur:kr,amt:a,jenis:f.get('jenis'),tempo:f.get('tempo')||'',note:note,admin:S.admin});if(r.error)throw r.error;await sync();toast('Hutang dicatat')});return false}
+function bayarHutang(id){var h=(S.hutang||[]).find(function(x){return x.id===id});if(!h)return;var s=hs(h);
+ $('#strukwrap').innerHTML='<div class="struk" style="max-width:360px"><h2>Bayar hutang</h2><div class="sub">'+esc(h.kreditur)+' · sisa '+rp(s.sisa)+'</div><form onsubmit="return saveBayarHutang(event,'+id+')" style="grid-template-columns:1fr;margin-top:12px"><label>Nominal (Rp)<input type="number" name="amt" min="1" max="'+s.sisa+'" value="'+s.sisa+'" required></label><label>Keterangan<input name="note"></label><div class="row"><button>Simpan</button><button type="button" class="s" onclick="tutupBukti()">Batal</button></div></form></div>';$('#strukwrap').className='on'}
+async function saveBayarHutang(e,id){e.preventDefault();if(role!=='bendahara'||busy)return false;busy=true;setTimeout(function(){busy=false},2500);
+ var f=new FormData(e.target),a=Math.round(+f.get('amt')),note=(f.get('note')||'').trim();
+ try{await sync()}catch(x){return fail(x),false}
+ var h=(S.hutang||[]).find(function(x){return x.id===id});if(!h||h.void)return toast('Hutang tidak ditemukan'),false;
+ var s=hs(h),k=kas();if(!(a>0))return toast('Nominal tidak valid'),false;
+ if(a>s.sisa)return toast('Gagal: melebihi sisa hutang ('+rp(s.sisa)+')'),false;
+ if(a>k.saldo)return toast('Gagal: melebihi saldo kas ('+rp(k.saldo)+')'),false;
+ wr(async function(){var r=await DB.from('hutang_bayar').insert({hutang_id:id,ts:Date.now(),amt:a,note:note,admin:S.admin});if(r.error)throw r.error;await sync();tutupBukti();toast('Pembayaran hutang dicatat')});return false}
+function batalHutang(id){if(role!=='admin')return;var h=(S.hutang||[]).find(function(x){return x.id===id});if(!h)return;
+ if(hs(h).paid>0)return toast('Batalkan dulu pembayaran untuk hutang ini'),false;
+ if(h.jenis==='tunai'&&kas().saldo-h.amt<0)return toast('Ditolak: pembatalan membuat saldo kas negatif'),false;
+ var why=prompt('Alasan pembatalan hutang (wajib):');if(!why||!why.trim())return;
+ wr(async function(){var u=await DB.from('hutang').update({void:{reason:why.trim(),by:S.admin,ts:Date.now()}}).eq('id',id);if(u.error)throw u.error;await sync();toast('Hutang dibatalkan')})}
+function batalBayarHutang(id){if(role!=='admin')return;var why=prompt('Alasan pembatalan pembayaran hutang (wajib):');if(!why||!why.trim())return;
+ wr(async function(){var u=await DB.from('hutang_bayar').update({void:{reason:why.trim(),by:S.admin,ts:Date.now()}}).eq('id',id);if(u.error)throw u.error;await sync();toast('Pembayaran hutang dibatalkan')})}
 </script></body></html>
